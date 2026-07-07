@@ -1,104 +1,26 @@
-const Meeting = require("../models/meeting");
-const MeetingParticipant = require("../models/meetingParticipant");
 const User = require("../models/user");
+const Meeting = require("../models/meeting");
 const globalService = require("../services/global");
+const meetingService = require("../services/meeting");
+const MeetingParticipant = require("../models/meetingParticipant");
 const { sendSuccess, sendError } = require("../utils/responseWrapper");
-const { generateMeetingCode, buildMeetingLink, buildGoogleCalendarLink } = require("../utils/meeting");
 const { formatJoinRequest, emitJoinRequest, emitJoinResponse } = require("../utils/meetingSocket");
-
-const formatParticipant = (participant) => ({
-    id: participant.user._id,
-    fullName: participant.user.fullName,
-    email: participant.user.email,
-    profilePicture: participant.user.profilePicture,
-    socketId: participant.socketId,
-    joinStatus: participant.joinStatus,
-    joinedAt: participant.joinedAt,
-});
-
-const formatMeetingResponse = (meeting) => ({
-    id: meeting._id,
-    meetingCode: meeting.meetingCode,
-    meetingLink: meeting.meetingLink,
-    title: meeting.title,
-    type: meeting.type,
-    status: meeting.status,
-    host: meeting.host,
-    description: meeting.description,
-    scheduledAt: meeting.scheduledAt,
-    endAt: meeting.endAt,
-    googleCalendarLink: meeting.googleCalendarLink,
-});
-
-const getMeetingByCode = async (meetingCode) => {
-    return globalService.findOne({
-        model: Meeting,
-        filter: {
-            meetingCode: meetingCode.toUpperCase(),
-            status: { $in: ["scheduled", "active"] },
-        },
-    });
-};
-
-const activateMeetingIfScheduled = async (meeting) => {
-    if (meeting.status === "scheduled") {
-        await globalService.updateById({
-            model: Meeting,
-            id: meeting._id,
-            update: { status: "active" },
-        });
-        meeting.status = "active";
-    }
-};
-
-const createMeetingRecord = async ({ title, type, status, hostId, description, scheduledAt, endAt, googleCalendarLink }) => {
-    const meetingCode = generateMeetingCode();
-    const meetingLink = buildMeetingLink(meetingCode);
-
-    return globalService.create({
-        model: Meeting,
-        data: {
-            title: title || "",
-            meetingCode,
-            meetingLink,
-            host: hostId,
-            type,
-            status,
-            description: description || "",
-            scheduledAt,
-            endAt,
-            googleCalendarLink: googleCalendarLink || "",
-        },
-    });
-};
-
-const addHostParticipant = async (meetingId, userId) => {
-    await globalService.create({
-        model: MeetingParticipant,
-        data: {
-            meeting: meetingId,
-            user: userId,
-            joinStatus: "accepted",
-            isActive: true,
-            joinedAt: new Date(),
-        },
-    });
-};
+const { generateMeetingCode, buildMeetingLink, buildGoogleCalendarLink } = require("../utils/meeting");
 
 exports.startInstantMeeting = async (req, res) => {
     try {
         const { title } = req.body;
 
-        const meeting = await createMeetingRecord({
+        const meeting = await meetingService.createMeetingRecord({
             title,
             type: "instant",
             status: "active",
             hostId: req.userId,
         });
 
-        await addHostParticipant(meeting._id, req.userId);
+        await meetingService.addHostParticipant(meeting._id, req.userId);
 
-        return sendSuccess(res, 201, req.__("instant_meeting_created_successfully"), formatMeetingResponse(meeting));
+        return sendSuccess(res, 201, req.__("instant_meeting_created_successfully"), meetingService.formatMeetingResponse(meeting));
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -109,14 +31,14 @@ exports.createMeetingForLater = async (req, res) => {
     try {
         const { title } = req.body;
 
-        const meeting = await createMeetingRecord({
+        const meeting = await meetingService.createMeetingRecord({
             title,
             type: "later",
             status: "scheduled",
             hostId: req.userId,
         });
 
-        return sendSuccess(res, 201, req.__("meeting_for_later_created_successfully"), formatMeetingResponse(meeting));
+        return sendSuccess(res, 201, req.__("meeting_for_later_created_successfully"), meetingService.formatMeetingResponse(meeting));
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -152,7 +74,7 @@ exports.scheduleMeeting = async (req, res) => {
             meetingLink,
         });
 
-        const meeting = await createMeetingRecord({
+        const meeting = await meetingService.createMeetingRecord({
             title,
             type: "scheduled",
             status: "scheduled",
@@ -163,30 +85,11 @@ exports.scheduleMeeting = async (req, res) => {
             googleCalendarLink,
         });
 
-        return sendSuccess(res, 201, req.__("meeting_scheduled_successfully"), formatMeetingResponse(meeting));
+        return sendSuccess(res, 201, req.__("meeting_scheduled_successfully"), meetingService.formatMeetingResponse(meeting));
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
     }
-};
-
-const prepareParticipantEntry = async (participantId) => {
-    return globalService.updateById({
-        model: MeetingParticipant,
-        id: participantId,
-        update: {
-            isActive: false,
-            joinedAt: new Date(),
-            leftAt: null,
-        },
-    });
-};
-
-const respondJoin = (res, req, meeting, joinStatus, messageKey, statusCode = 200) => {
-    return sendSuccess(res, statusCode, req.__(messageKey), {
-        joinStatus,
-        meeting: formatMeetingResponse(meeting),
-    });
 };
 
 exports.joinMeeting = async (req, res) => {
@@ -198,12 +101,12 @@ exports.joinMeeting = async (req, res) => {
             return sendError(res, req.__("required_fields"));
         }
 
-        const meeting = await getMeetingByCode(meetingCode);
+        const meeting = await meetingService.getMeetingByCode(meetingCode);
         if (!meeting) {
             return sendError(res, req.__("meeting_not_found"));
         }
 
-        await activateMeetingIfScheduled(meeting);
+        await meetingService.activateMeetingIfScheduled(meeting);
 
         const isHost = meeting.host.toString() === req.userId.toString();
         const user = await globalService.findById({
@@ -235,17 +138,17 @@ exports.joinMeeting = async (req, res) => {
                 });
             }
 
-            await prepareParticipantEntry(participant._id);
-            return respondJoin(res, req, meeting, "accepted", "meeting_joined_successfully");
+            await meetingService.prepareParticipantEntry(participant._id);
+            return sendSuccess(res, 200, req.__("meeting_joined_successfully"), meetingService.buildJoinResponse(meeting, "accepted"));
         }
 
         if (participant?.joinStatus === "accepted") {
-            await prepareParticipantEntry(participant._id);
-            return respondJoin(res, req, meeting, "accepted", "meeting_joined_successfully");
+            await meetingService.prepareParticipantEntry(participant._id);
+            return sendSuccess(res, 200, req.__("meeting_joined_successfully"), meetingService.buildJoinResponse(meeting, "accepted"));
         }
 
         if (participant?.joinStatus === "pending") {
-            return respondJoin(res, req, meeting, "pending", "join_request_pending");
+            return sendSuccess(res, 200, req.__("join_request_pending"), meetingService.buildJoinResponse(meeting, "pending"));
         }
 
         if (participant?.joinStatus === "rejected") {
@@ -260,7 +163,7 @@ exports.joinMeeting = async (req, res) => {
             }
 
             emitJoinRequest(io, meeting, participant, user);
-            return respondJoin(res, req, meeting, "pending", "join_request_sent");
+            return sendSuccess(res, 200, req.__("join_request_sent"), meetingService.buildJoinResponse(meeting, "pending"));
         }
 
         participant = await globalService.create({
@@ -275,7 +178,7 @@ exports.joinMeeting = async (req, res) => {
 
         emitJoinRequest(io, meeting, participant, user);
 
-        return respondJoin(res, req, meeting, "pending", "join_request_sent", 201);
+        return sendSuccess(res, 201, req.__("join_request_sent"), meetingService.buildJoinResponse(meeting, "pending"));
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -352,7 +255,7 @@ exports.acceptJoinRequest = async (req, res) => {
 
         emitJoinResponse(io, userId, {
             status: "accepted",
-            meeting: formatMeetingResponse(meeting),
+            meeting: meetingService.formatMeetingResponse(meeting),
             meetingCode: meeting.meetingCode,
         });
 
@@ -402,7 +305,7 @@ exports.rejectJoinRequest = async (req, res) => {
 
         emitJoinResponse(io, userId, {
             status: "rejected",
-            meeting: formatMeetingResponse(meeting),
+            meeting: meetingService.formatMeetingResponse(meeting),
         });
 
         return sendSuccess(res, 200, req.__("join_request_rejected"), {
@@ -449,7 +352,7 @@ exports.getParticipants = async (req, res) => {
             res,
             200,
             req.__("participants_fetched_successfully"),
-            participants.map(formatParticipant)
+            participants.map(meetingService.formatParticipant)
         );
     } catch (error) {
         console.log(error);
@@ -491,7 +394,7 @@ exports.endMeeting = async (req, res) => {
             update: { isActive: false, socketId: null, leftAt: new Date() },
         });
 
-        return sendSuccess(res, 200, req.__("meeting_ended_successfully"), formatMeetingResponse(updatedMeeting));
+        return sendSuccess(res, 200, req.__("meeting_ended_successfully"), meetingService.formatMeetingResponse(updatedMeeting));
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
