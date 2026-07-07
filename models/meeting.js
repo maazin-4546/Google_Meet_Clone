@@ -22,10 +22,10 @@ const meetingSchema = new mongoose.Schema(
             default: "",
         },
 
-        host: {
+        hostParticipantId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
-            required: true,
+            ref: "MeetingParticipant",
+            default: null,
             index: true,
         },
 

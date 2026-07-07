@@ -6,7 +6,7 @@ module.exports = (io, socket) => {
         socket.to(roomId).emit("screen-share", {
             active,
             sender: socket.id,
-            userId: socket.userId,
+            participantId: socket.participantId,
             meetingId: roomId,
         });
     });

@@ -1,35 +1,28 @@
 const globalService = require("../../services/global");
 const ChatMessage = require("../../models/chatMessage");
-const User = require("../../models/user");
 
 module.exports = (io, socket) => {
     socket.on("chat-message", async ({ meetingId, message }) => {
         try {
             const roomId = (meetingId || socket.data.meetingId)?.toString();
             const text = message?.trim();
-            if (!roomId || !text || !socket.userId) return;
+            if (!roomId || !text || !socket.participantId) return;
 
             const chatMessage = await globalService.create({
                 model: ChatMessage,
                 data: {
-                    meeting: roomId,
-                    user: socket.userId,
+                    meetingId: roomId,
+                    participantId: socket.participantId,
+                    displayName: socket.displayName,
                     message: text,
                 },
             });
 
-            const user = await globalService.findById({
-                model: User,
-                id: socket.userId,
-                projection: { fullName: 1, profilePicture: 1 },
-            });
-
             const payload = {
                 message: chatMessage.message,
-                senderId: String(socket.userId),
+                senderId: socket.participantId,
+                displayName: socket.displayName,
                 socketId: socket.id,
-                fullName: user?.fullName || "User",
-                profilePicture: user?.profilePicture || "",
                 createdAt: chatMessage.createdAt,
             };
 

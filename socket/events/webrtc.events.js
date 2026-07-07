@@ -1,10 +1,10 @@
 module.exports = (io, socket) => {
-    socket.on("offer", ({ meetingId, offer, targetId, fullName, userId }) => {
+    socket.on("offer", ({ meetingId, offer, targetId, displayName, participantId }) => {
         io.to(targetId).emit("offer", {
             offer,
             sender: socket.id,
-            userId: userId || socket.userId,
-            fullName,
+            participantId: participantId || socket.participantId,
+            displayName: displayName || socket.displayName,
             meetingId,
         });
     });
@@ -13,7 +13,7 @@ module.exports = (io, socket) => {
         io.to(targetId).emit("answer", {
             answer,
             sender: socket.id,
-            userId: socket.userId,
+            participantId: socket.participantId,
             meetingId,
         });
     });
@@ -23,7 +23,7 @@ module.exports = (io, socket) => {
         io.to(targetId).emit("ice-candidate", {
             candidate,
             sender: socket.id,
-            userId: socket.userId,
+            participantId: socket.participantId,
             meetingId,
         });
     });

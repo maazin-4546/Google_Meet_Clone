@@ -13,12 +13,12 @@ const registerSocketEvents = (io, socket) => {
 
     socket.on("disconnect", async () => {
         try {
-            const { meetingId, userId } = socket.data;
+            const { meetingId, participantId } = socket.data;
 
-            if (meetingId) {
+            if (meetingId && participantId) {
                 await globalService.updateOne({
                     model: MeetingParticipant,
-                    filter: { meeting: meetingId, user: userId },
+                    filter: { meetingId, _id: participantId },
                     update: {
                         isActive: false,
                         socketId: null,
@@ -28,7 +28,7 @@ const registerSocketEvents = (io, socket) => {
 
                 socket.to(meetingId).emit("user-left", {
                     socketId: socket.id,
-                    userId,
+                    participantId,
                 });
             }
 

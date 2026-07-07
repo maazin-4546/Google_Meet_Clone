@@ -2,17 +2,23 @@ const mongoose = require("mongoose");
 
 const chatMessageSchema = new mongoose.Schema(
     {
-        meeting: {
+        meetingId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Meeting",
             required: true,
             index: true,
         },
 
-        user: {
+        participantId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User",
+            ref: "MeetingParticipant",
             required: true,
+        },
+
+        displayName: {
+            type: String,
+            required: true,
+            trim: true,
         },
 
         message: {

@@ -1,53 +1,28 @@
-const resolveMeetingInfo = (participant, meeting) => {
-    const meetingRef = meeting || participant?.meeting;
+const formatJoinRequest = (participant, meeting) => ({
+    participantId: participant._id,
+    displayName: participant.displayName,
+    joinStatus: participant.joinStatus,
+    requestedAt: participant.createdAt,
+    meetingId: meeting?._id?.toString?.() || meeting?.toString?.() || meeting,
+    meetingCode: meeting?.meetingCode || null,
+});
 
-    if (!meetingRef) {
-        return { meetingId: null, meetingCode: null };
-    }
+const emitJoinRequest = (io, meeting, participant) => {
+    if (!io || !participant?._id || !meeting) return;
 
-    const meetingId = meetingRef._id?.toString?.() || meetingRef.toString?.() || meetingRef;
-    const meetingCode = meetingRef.meetingCode || null;
-
-    return { meetingId, meetingCode };
-};
-
-const formatJoinRequest = (participant, meeting) => {
-    const user = participant.user || {};
-    const { meetingId, meetingCode } = resolveMeetingInfo(participant, meeting);
-
-    return {
-        participantId: participant._id,
-        userId: user._id?.toString?.() || user._id,
-        fullName: user.fullName,
-        email: user.email,
-        profilePicture: user.profilePicture,
-        joinStatus: participant.joinStatus,
-        requestedAt: participant.createdAt,
-        meetingId,
-        meetingCode,
-    };
-};
-
-const emitJoinRequest = (io, meeting, participant, user) => {
-    if (!io || !participant?._id || !user?._id || !meeting) return;
-
-    const { meetingId, meetingCode } = resolveMeetingInfo(participant, meeting);
+    const meetingId = meeting._id?.toString?.() || meeting.toString?.() || meeting;
 
     io.to(String(meetingId)).emit("join-request", {
         participantId: participant._id,
-        userId: user._id?.toString?.() || user._id,
-        fullName: user.fullName,
-        email: user.email,
-        profilePicture: user.profilePicture,
+        displayName: participant.displayName,
         meetingId,
-        meetingCode,
+        meetingCode: meeting.meetingCode,
     });
 };
 
-const emitJoinResponse = (io, userId, payload) => {
-    if (!io || !userId) return;
-    const room = String(userId);
-    io.to(room).emit("join-response", payload);
+const emitJoinResponse = (io, participantId, payload) => {
+    if (!io || !participantId) return;
+    io.to(String(participantId)).emit("join-response", payload);
 };
 
 module.exports = {

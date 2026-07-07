@@ -4,10 +4,9 @@ const globalService = require("./global");
 const { generateMeetingCode, buildMeetingLink } = require("../utils/meeting");
 
 exports.formatParticipant = (participant) => ({
-    id: participant.user._id,
-    fullName: participant.user.fullName,
-    email: participant.user.email,
-    profilePicture: participant.user.profilePicture,
+    id: participant._id,
+    displayName: participant.displayName,
+    isHost: participant.isHost,
     socketId: participant.socketId,
     joinStatus: participant.joinStatus,
     joinedAt: participant.joinedAt,
@@ -20,7 +19,7 @@ exports.formatMeetingResponse = (meeting) => ({
     title: meeting.title,
     type: meeting.type,
     status: meeting.status,
-    host: meeting.host,
+    hostParticipantId: meeting.hostParticipantId,
     description: meeting.description,
     scheduledAt: meeting.scheduledAt,
     endAt: meeting.endAt,
@@ -48,7 +47,7 @@ exports.activateMeetingIfScheduled = async (meeting) => {
     }
 };
 
-exports.createMeetingRecord = async ({ title, type, status, hostId, description, scheduledAt, endAt, googleCalendarLink }) => {
+exports.createMeetingRecord = async ({ title, type, status, description, scheduledAt, endAt, googleCalendarLink }) => {
     const meetingCode = generateMeetingCode();
     const meetingLink = buildMeetingLink(meetingCode);
 
@@ -58,7 +57,6 @@ exports.createMeetingRecord = async ({ title, type, status, hostId, description,
             title: title || "",
             meetingCode,
             meetingLink,
-            host: hostId,
             type,
             status,
             description: description || "",
@@ -69,17 +67,34 @@ exports.createMeetingRecord = async ({ title, type, status, hostId, description,
     });
 };
 
-exports.addHostParticipant = async (meetingId, userId) => {
-    await globalService.create({
+exports.createHostParticipant = async (meetingId, displayName) => {
+    const participant = await globalService.create({
         model: MeetingParticipant,
         data: {
-            meeting: meetingId,
-            user: userId,
+            meetingId,
+            displayName,
+            isHost: true,
             joinStatus: "accepted",
-            isActive: true,
+            isActive: false,
             joinedAt: new Date(),
         },
     });
+
+    await globalService.updateById({
+        model: Meeting,
+        id: meetingId,
+        update: { hostParticipantId: participant._id },
+    });
+
+    return participant;
+};
+
+exports.isMeetingHost = async (meetingId, participantId) => {
+    const participant = await globalService.findOne({
+        model: MeetingParticipant,
+        filter: { _id: participantId, meetingId, isHost: true },
+    });
+    return Boolean(participant);
 };
 
 exports.prepareParticipantEntry = async (participantId) => {
@@ -94,7 +109,10 @@ exports.prepareParticipantEntry = async (participantId) => {
     });
 };
 
-exports.buildJoinResponse = (meeting, joinStatus) => ({
+exports.buildJoinResponse = (meeting, joinStatus, participant) => ({
     joinStatus,
-    meeting: formatMeetingResponse(meeting),
+    meeting: exports.formatMeetingResponse(meeting),
+    participantId: participant?._id,
+    displayName: participant?.displayName,
+    isHost: participant?.isHost || false,
 });

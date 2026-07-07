@@ -1,14 +1,14 @@
-const socketAuth = require("./middleware/auth");
+const socketParticipantAuth = require("./middleware/participant");
 const registerSocketEvents = require("./events");
 
 const initSocketHandlers = (io) => {
-    io.use(socketAuth);
+    io.use(socketParticipantAuth);
 
     io.on("connection", (socket) => {
-        if (socket.userId) {
-            socket.join(String(socket.userId));
+        if (socket.participantId) {
+            socket.join(socket.participantId);
         }
-        console.log("Connected:", socket.id, "user:", socket.userId);
+        console.log("Connected:", socket.id, "participant:", socket.participantId, socket.displayName);
         registerSocketEvents(io, socket);
     });
 };

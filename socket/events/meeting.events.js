@@ -1,26 +1,30 @@
 const globalService = require("../../services/global");
 const Meeting = require("../../models/meeting");
 const MeetingParticipant = require("../../models/meetingParticipant");
-const User = require("../../models/user");
 
 const getRoomId = (meetingId) => meetingId.toString();
 
-const formatSocketUser = (user) => ({
-    userId: user._id,
-    fullName: user.fullName,
-    profilePicture: user.profilePicture,
+const formatSocketParticipant = (participant) => ({
+    participantId: participant._id,
+    displayName: participant.displayName,
+    isHost: participant.isHost,
 });
 
 module.exports = (io, socket) => {
     socket.on("join-room", async ({ meetingId }, callback) => {
         try {
-            if (!meetingId) {
+            const roomMeetingId = meetingId || socket.meetingId;
+            if (!roomMeetingId) {
                 return callback?.({ success: false, message: "meetingId is required" });
+            }
+
+            if (String(roomMeetingId) !== String(socket.meetingId)) {
+                return callback?.({ success: false, message: "Invalid meeting" });
             }
 
             const meeting = await globalService.findById({
                 model: Meeting,
-                id: meetingId,
+                id: roomMeetingId,
             });
 
             if (!meeting || meeting.status === "ended") {
@@ -30,7 +34,7 @@ module.exports = (io, socket) => {
             if (meeting.status === "scheduled") {
                 await globalService.updateById({
                     model: Meeting,
-                    id: meetingId,
+                    id: roomMeetingId,
                     update: { status: "active" },
                 });
             }
@@ -38,8 +42,8 @@ module.exports = (io, socket) => {
             const participant = await globalService.findOne({
                 model: MeetingParticipant,
                 filter: {
-                    meeting: meetingId,
-                    user: socket.userId,
+                    _id: socket.participantId,
+                    meetingId: roomMeetingId,
                     joinStatus: "accepted",
                 },
             });
@@ -48,10 +52,10 @@ module.exports = (io, socket) => {
                 return callback?.({ success: false, message: "Join request not accepted" });
             }
 
-            const roomId = getRoomId(meetingId);
+            const roomId = getRoomId(roomMeetingId);
             socket.join(roomId);
             socket.data.meetingId = roomId;
-            socket.data.userId = socket.userId;
+            socket.data.participantId = socket.participantId;
 
             await globalService.updateById({
                 model: MeetingParticipant,
@@ -59,22 +63,13 @@ module.exports = (io, socket) => {
                 update: { socketId: socket.id, isActive: true, leftAt: null },
             });
 
-            const user = await globalService.findById({
-                model: User,
-                id: socket.userId,
-                projection: { fullName: 1, profilePicture: 1 },
-            });
-
             const activeParticipants = await globalService.findMany({
                 model: MeetingParticipant,
                 filter: {
-                    meeting: meetingId,
+                    meetingId: roomMeetingId,
                     joinStatus: "accepted",
                     isActive: true,
                     socketId: { $ne: null },
-                },
-                options: {
-                    populate: { path: "user", select: "fullName profilePicture" },
                 },
             });
 
@@ -83,13 +78,13 @@ module.exports = (io, socket) => {
                     .filter((p) => p.socketId !== socket.id)
                     .map((p) => ({
                         socketId: p.socketId,
-                        ...formatSocketUser(p.user),
+                        ...formatSocketParticipant(p),
                     })),
             });
 
             socket.to(roomId).emit("user-joined", {
                 socketId: socket.id,
-                ...formatSocketUser(user),
+                ...formatSocketParticipant(participant),
             });
 
             callback?.({ success: true, meetingId: roomId });
@@ -105,7 +100,7 @@ module.exports = (io, socket) => {
 
             await globalService.updateOne({
                 model: MeetingParticipant,
-                filter: { meeting: roomId, user: socket.userId },
+                filter: { meetingId: roomId, _id: socket.participantId },
                 update: {
                     isActive: false,
                     socketId: null,
@@ -115,7 +110,7 @@ module.exports = (io, socket) => {
 
             socket.to(roomId).emit("user-left", {
                 socketId: socket.id,
-                userId: socket.userId,
+                participantId: socket.participantId,
             });
 
             socket.leave(roomId);

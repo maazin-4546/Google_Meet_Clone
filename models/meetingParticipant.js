@@ -1,49 +1,53 @@
 const mongoose = require("mongoose");
 
-const meetingParticipantSchema = new mongoose.Schema({
-    meeting: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Meeting",
-        required: true,
-        index: true,
-    },
+const meetingParticipantSchema = new mongoose.Schema(
+    {
+        meetingId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Meeting",
+            required: true,
+            index: true,
+        },
 
-    user: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        required: true,
-        index: true,
-    },
+        displayName: {
+            type: String,
+            required: true,
+            trim: true,
+            maxlength: 60,
+        },
 
-    socketId: {
-        type: String,
-        default: null,
-    },
+        isHost: {
+            type: Boolean,
+            default: false,
+        },
 
-    joinStatus: {
-        type: String,
-        enum: ["pending", "accepted", "rejected"],
-        default: "pending",
-    },
+        socketId: {
+            type: String,
+            default: null,
+        },
 
-    isActive: {
-        type: Boolean,
-        default: false,
-    },
+        joinStatus: {
+            type: String,
+            enum: ["pending", "accepted", "rejected"],
+            default: "pending",
+        },
 
-    joinedAt: {
-        type: Date,
-        default: null,
-    },
+        isActive: {
+            type: Boolean,
+            default: false,
+        },
 
-    leftAt: {
-        type: Date,
-        default: null,
+        joinedAt: {
+            type: Date,
+            default: null,
+        },
+
+        leftAt: {
+            type: Date,
+            default: null,
+        },
     },
-},
     { timestamps: true }
 );
-
-meetingParticipantSchema.index({ meeting: 1, user: 1 }, { unique: true });
 
 module.exports = mongoose.model("MeetingParticipant", meetingParticipantSchema);

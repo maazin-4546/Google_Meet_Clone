@@ -14,11 +14,13 @@ const formatGoogleDate = (date) => {
 };
 
 exports.buildGoogleCalendarLink = ({ title, description, startAt, endAt, meetingLink }) => {
+    const end = endAt || new Date(startAt.getTime() + 60 * 60 * 1000);
+
     const params = new URLSearchParams({
         action: "TEMPLATE",
         text: title || "Video Meeting",
         details: `${description || ""}\n\nJoin meeting: ${meetingLink}`.trim(),
-        dates: `${formatGoogleDate(startAt)}/${formatGoogleDate(endAt)}`,
+        dates: `${formatGoogleDate(startAt)}/${formatGoogleDate(end)}`,
     });
 
     return `https://calendar.google.com/calendar/render?${params.toString()}`;

@@ -9,6 +9,7 @@
     "user_logged_in_successfully": "User logged in successfully",
     "invalid_credentials": "Invalid email or password",
     "user_inactive": "Your account is inactive",
+    "display_name_required": "Please enter your name",
     "required_fields": "Required fields are missing",
     "profile_fetched_successfully": "Profile fetched successfully",
     "profile_updated_successfully": "Profile updated successfully",
