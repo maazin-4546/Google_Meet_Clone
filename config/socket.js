@@ -1,6 +1,8 @@
 const { Server } = require("socket.io");
+const registerSocketEvents = require("../socket/events");
+const socketParticipantAuth = require("../socket/middleware/participant");
 
-const initSocket = (server) => {
+exports.initSocket = (server) => {
     const io = new Server(server, {
         cors: {
             origin: "*",
@@ -11,4 +13,14 @@ const initSocket = (server) => {
     return io;
 };
 
-module.exports = initSocket;
+exports.initSocketHandlers = (io) => {
+    io.use(socketParticipantAuth);
+
+    io.on("connection", (socket) => {
+        if (socket.participantId) {
+            socket.join(socket.participantId);
+        }
+        console.log("Connected:", socket.id, "participant:", socket.participantId, socket.displayName);
+        registerSocketEvents(io, socket);
+    });
+};

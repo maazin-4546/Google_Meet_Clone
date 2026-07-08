@@ -45,8 +45,6 @@ const userSchema = new mongoose.Schema({
     otp: String,
     otpExpiry: Date,
 
-},
-    { timestamps: true, }
-);
+},{ timestamps: true, });
 
 module.exports = mongoose.model("User", userSchema);

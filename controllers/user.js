@@ -1,25 +1,22 @@
 const User = require("../models/user");
-const globalService = require("../services/global");
-const { hash, compare, generateToken, generateOTP } = require("../utils/auth");
 const sendMail = require("../utils/mailSender");
+const globalService = require("../services/global");
 const { sendSuccess, sendError } = require("../utils/responseWrapper");
+const { hash, compare, generateToken, generateOTP } = require("../utils/auth");
 
 exports.register = async (req, res) => {
     try {
         const { fullName, email, password } = req.body;
 
-        if (!fullName || !email || !password) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!fullName || !email || !password)
+            return sendError(res, req.__("register_required_fields"));
 
         const existingUser = await globalService.findOne({
             model: User,
             filter: { email },
         });
 
-        if (existingUser) {
-            return sendError(res, req.__("email_already_exists"));
-        }
+        if (existingUser) return sendError(res, req.__("email_already_exists"));
 
         const hashedPassword = await hash(password);
         const profilePicture = req.file ? `/uploads/profilePicture/${req.file.filename}` : "";
@@ -35,7 +32,7 @@ exports.register = async (req, res) => {
                 password: hashedPassword,
                 profilePicture,
                 otp,
-                otpExpiry,                
+                otpExpiry,
             },
         })
 
@@ -61,31 +58,20 @@ exports.register = async (req, res) => {
 exports.verifyOtp = async (req, res) => {
     try {
         const { id, otp } = req.body;
-
-        if (!id || !otp) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!id || !otp) return sendError(res, req.__("verify_otp_required_fields"));
 
         const user = await globalService.findOne({
             model: User,
             filter: { _id: id },
         });
 
-        if (!user) {
-            return sendError(res, req.__("user_not_found"));
-        }
+        if (!user) return sendError(res, req.__("user_not_found"));
+        if (user.isVerified) return sendError(res, req.__("user_already_verified"));
+        if (user.otp !== otp) return sendError(res, req.__("invalid_otp"));
 
-        if (user.isVerified) {
-            return sendError(res, req.__("user_already_verified"));
-        }
-
-        if (user.otp !== otp) {
-            return sendError(res, req.__("invalid_otp"));
-        }
-
-        if (!user.otpExpiry || user.otpExpiry < new Date()) {
+        if (!user.otpExpiry || user.otpExpiry < new Date())
             return sendError(res, req.__("otp_expired"));
-        }
+
 
         const updatedUser = await globalService.updateById({
             model: User,
@@ -98,9 +84,7 @@ exports.verifyOtp = async (req, res) => {
             options: { select: "-password -otp -otpExpiry" },
         });
 
-        if (!updatedUser) {
-            return sendError(res, req.__("user_not_found"));
-        }
+        if (!updatedUser) return sendError(res, req.__("user_not_found"));
 
         const token = generateToken({ id: updatedUser._id });
 
@@ -124,23 +108,16 @@ exports.verifyOtp = async (req, res) => {
 exports.login = async (req, res) => {
     try {
         const { email, password } = req.body;
-
-        if (!email || !password) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!email || !password) return sendError(res, req.__("login_required_fields"));
 
         const user = await globalService.findOne({
             model: User,
             filter: { email },
         });
-        if (!user) {
-            return sendError(res, req.__("invalid_credentials"));
-        }
+        if (!user) return sendError(res, req.__("invalid_credentials"));
 
         const isMatch = await compare(password, user.password);
-        if (!isMatch) {
-            return sendError(res, req.__("invalid_credentials"));
-        }
+        if (!isMatch) return sendError(res, req.__("invalid_credentials"));
 
         if (!user.isVerified) {
             const otp = generateOTP();
@@ -165,9 +142,7 @@ exports.login = async (req, res) => {
             });
         }
 
-        if (!user.isActive) {
-            return sendError(res, req.__("user_inactive"));
-        }
+        if (!user.isActive) return sendError(res, req.__("user_inactive"));
 
         const token = generateToken({ id: user._id });
 
@@ -196,13 +171,8 @@ exports.viewProfile = async (req, res) => {
             projection: { password: 0, otp: 0, otpExpiry: 0 },
         });
 
-        if (!user) {
-            return sendError(res, req.__("user_not_found"));
-        }
-
-        if (!user.isActive) {
-            return sendError(res, req.__("user_inactive"));
-        }
+        if (!user) return sendError(res, req.__("user_not_found"));
+        if (!user.isActive) return sendError(res, req.__("user_inactive"));
 
         return sendSuccess(res, 200, req.__("profile_fetched_successfully"), {
             id: user._id,
@@ -229,23 +199,13 @@ exports.updateProfile = async (req, res) => {
                 model: User,
                 filter: { email, _id: { $ne: req.userId } },
             });
-            if (existingUser) {
-                return sendError(res, req.__("email_already_exists"));
-            }
+            if (existingUser) return sendError(res, req.__("email_already_exists"));
             updateData.email = email;
         }
 
-        if (password) {
-            updateData.password = await hash(password);
-        }
-
-        if (req.file) {
-            updateData.profilePicture = `/uploads/profilePicture/${req.file.filename}`;
-        }
-
-        if (Object.keys(updateData).length === 0) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (password) updateData.password = await hash(password);
+        if (req.file) updateData.profilePicture = `/uploads/profilePicture/${req.file.filename}`;
+        if (Object.keys(updateData).length === 0) return sendError(res, req.__("required_fields"));
 
         const user = await globalService.updateById({
             model: User,
@@ -254,9 +214,7 @@ exports.updateProfile = async (req, res) => {
             options: { new: true, select: "-password -otp -otpExpiry" },
         });
 
-        if (!user) {
-            return sendError(res, req.__("user_not_found"));
-        }
+        if (!user) return sendError(res, req.__("user_not_found"));
 
         return sendSuccess(res, 200, req.__("profile_updated_successfully"), {
             id: user._id,

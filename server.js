@@ -5,8 +5,7 @@ const path = require("path");
 const morgan = require("morgan");
 const i18n = require("./config/multilingual");
 const connectDB = require("./config/database");
-const initSocket = require("./config/socket");
-const initSocketHandlers = require("./socket");
+const { initSocket, initSocketHandlers } = require("./config/socket");
 
 const app = express();
 const PORT = process.env.PORT || 5000;

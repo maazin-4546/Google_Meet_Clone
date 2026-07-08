@@ -1,7 +1,7 @@
 const Meeting = require("../models/meeting");
-const MeetingParticipant = require("../models/meetingParticipant");
 const globalService = require("../services/global");
 const meetingService = require("../services/meeting");
+const MeetingParticipant = require("../models/meetingParticipant");
 const { sendSuccess, sendError } = require("../utils/responseWrapper");
 const { formatJoinRequest, emitJoinRequest, emitJoinResponse } = require("../utils/meetingSocket");
 const { generateMeetingCode, buildMeetingLink, buildGoogleCalendarLink } = require("../utils/meeting");
@@ -9,10 +9,7 @@ const { generateMeetingCode, buildMeetingLink, buildGoogleCalendarLink } = requi
 exports.startInstantMeeting = async (req, res) => {
     try {
         const { title, hostName } = req.body;
-
-        if (!hostName?.trim()) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!hostName) return sendError(res, req.__("host_name_required"));
 
         const meeting = await meetingService.createMeetingRecord({
             title,
@@ -28,6 +25,7 @@ exports.startInstantMeeting = async (req, res) => {
             displayName: participant.displayName,
             isHost: true,
         });
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -37,10 +35,7 @@ exports.startInstantMeeting = async (req, res) => {
 exports.createMeetingForLater = async (req, res) => {
     try {
         const { title, hostName } = req.body;
-
-        if (!hostName?.trim()) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!hostName) return sendError(res, req.__("host_name_required"));
 
         const meeting = await meetingService.createMeetingRecord({
             title,
@@ -56,6 +51,7 @@ exports.createMeetingForLater = async (req, res) => {
             displayName: participant.displayName,
             isHost: true,
         });
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -66,24 +62,20 @@ exports.scheduleMeeting = async (req, res) => {
     try {
         const { title, description, scheduledAt, endAt, hostName } = req.body;
 
-        if (!title || !scheduledAt || !hostName?.trim()) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!title || !scheduledAt || !hostName?.trim())
+            return sendError(res, req.__("schedule_meeting_required_fields"));
 
         const startDate = new Date(scheduledAt);
         const endDate = endAt ? new Date(endAt) : null;
 
-        if (Number.isNaN(startDate.getTime())) {
+        if (Number.isNaN(startDate.getTime()))
             return sendError(res, req.__("invalid_schedule_time"));
-        }
 
-        if (endDate && Number.isNaN(endDate.getTime())) {
+        if (endDate && Number.isNaN(endDate.getTime()))
             return sendError(res, req.__("invalid_schedule_time"));
-        }
 
-        if (endDate && startDate >= endDate) {
-            return sendError(res, req.__("invalid_schedule_time"));
-        }
+        if (endDate && startDate >= endDate)
+            return sendError(res, req.__("invalid_schedule_date"));
 
         const meetingCode = generateMeetingCode();
         const meetingLink = buildMeetingLink(meetingCode);
@@ -114,6 +106,7 @@ exports.scheduleMeeting = async (req, res) => {
             displayName: participant.displayName,
             isHost: true,
         });
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -123,58 +116,40 @@ exports.scheduleMeeting = async (req, res) => {
 exports.joinMeeting = async (req, res) => {
     try {
         const { meetingCode } = req.params;
-        const { displayName, participantId: existingParticipantId } = req.body;
+        const { displayName, participantId } = req.body;
         const io = req.app.get("io");
 
-        if (!meetingCode || !displayName?.trim()) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!meetingCode || !displayName?.trim())
+            return sendError(res, req.__("join_meeting_required_fields"));
 
         const name = displayName.trim();
 
         const meeting = await meetingService.getMeetingByCode(meetingCode);
-        if (!meeting) {
-            return sendError(res, req.__("meeting_not_found"));
-        }
+        if (!meeting) return sendError(res, req.__("meeting_not_found"));
 
         await meetingService.activateMeetingIfScheduled(meeting);
 
         let participant = null;
 
-        if (existingParticipantId) {
+        if (participantId) {
             participant = await globalService.findOne({
                 model: MeetingParticipant,
-                filter: { _id: existingParticipantId, meetingId: meeting._id },
+                filter: { _id: participantId, meetingId: meeting._id },
             });
         }
 
         if (participant?.isHost) {
             await meetingService.prepareParticipantEntry(participant._id);
-            return sendSuccess(
-                res,
-                200,
-                req.__("meeting_joined_successfully"),
-                meetingService.buildJoinResponse(meeting, "accepted", participant)
-            );
+            return sendSuccess(res, 200, req.__("meeting_joined_successfully"), meetingService.buildJoinResponse(meeting, "accepted", participant));
         }
 
         if (participant?.joinStatus === "accepted") {
             await meetingService.prepareParticipantEntry(participant._id);
-            return sendSuccess(
-                res,
-                200,
-                req.__("meeting_joined_successfully"),
-                meetingService.buildJoinResponse(meeting, "accepted", participant)
-            );
+            return sendSuccess(res, 200, req.__("meeting_joined_successfully"), meetingService.buildJoinResponse(meeting, "accepted", participant));
         }
 
         if (participant?.joinStatus === "pending") {
-            return sendSuccess(
-                res,
-                200,
-                req.__("join_request_pending"),
-                meetingService.buildJoinResponse(meeting, "pending", participant)
-            );
+            return sendSuccess(res, 200, req.__("join_request_pending"), meetingService.buildJoinResponse(meeting, "pending", participant));
         }
 
         if (participant?.joinStatus === "rejected") {
@@ -184,17 +159,10 @@ exports.joinMeeting = async (req, res) => {
                 update: { joinStatus: "pending", isActive: false, leftAt: null },
             });
 
-            if (!participant) {
-                return sendError(res, req.__("join_request_not_found"));
-            }
+            if (!participant) return sendError(res, req.__("join_request_not_found"));
 
             emitJoinRequest(io, meeting, participant);
-            return sendSuccess(
-                res,
-                200,
-                req.__("join_request_sent"),
-                meetingService.buildJoinResponse(meeting, "pending", participant)
-            );
+            return sendSuccess(res, 200, req.__("join_request_sent"), meetingService.buildJoinResponse(meeting, "pending", participant));
         }
 
         participant = await globalService.create({
@@ -208,13 +176,8 @@ exports.joinMeeting = async (req, res) => {
         });
 
         emitJoinRequest(io, meeting, participant);
+        return sendSuccess(res, 201, req.__("join_request_sent"), meetingService.buildJoinResponse(meeting, "pending", participant));
 
-        return sendSuccess(
-            res,
-            201,
-            req.__("join_request_sent"),
-            meetingService.buildJoinResponse(meeting, "pending", participant)
-        );
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -226,9 +189,7 @@ exports.getJoinRequests = async (req, res) => {
         const { meetingId } = req.params;
 
         const meeting = await globalService.findById({ model: Meeting, id: meetingId });
-        if (!meeting) {
-            return sendError(res, req.__("meeting_not_found"));
-        }
+        if (!meeting) return sendError(res, req.__("meeting_not_found"));
 
         const requests = await globalService.findMany({
             model: MeetingParticipant,
@@ -236,12 +197,11 @@ exports.getJoinRequests = async (req, res) => {
             options: { sort: { createdAt: -1 } },
         });
 
-        return sendSuccess(
-            res,
-            200,
+        return sendSuccess(res, 200,
             req.__("join_requests_fetched_successfully"),
             requests.map((request) => formatJoinRequest(request, meeting))
         );
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -252,25 +212,20 @@ exports.acceptJoinRequest = async (req, res) => {
     try {
         const { meetingId, participantId } = req.body;
 
-        if (!meetingId || !participantId) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!meetingId || !participantId)
+            return sendError(res, req.__("accept_join_request_required_fields"));
 
         const io = req.app.get("io");
 
         const meeting = await globalService.findById({ model: Meeting, id: meetingId });
-        if (!meeting) {
-            return sendError(res, req.__("meeting_not_found"));
-        }
+        if (!meeting) return sendError(res, req.__("meeting_not_found"));
 
         const participant = await globalService.findOne({
             model: MeetingParticipant,
             filter: { _id: participantId, meetingId, joinStatus: "pending" },
         });
 
-        if (!participant) {
-            return sendError(res, req.__("join_request_not_found"));
-        }
+        if (!participant) return sendError(res, req.__("join_request_not_found"));
 
         await globalService.updateById({
             model: MeetingParticipant,
@@ -290,6 +245,7 @@ exports.acceptJoinRequest = async (req, res) => {
             joinStatus: "accepted",
             hostParticipantId: meeting.hostParticipantId,
         });
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -300,25 +256,20 @@ exports.rejectJoinRequest = async (req, res) => {
     try {
         const { meetingId, participantId } = req.body;
 
-        if (!meetingId || !participantId) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!meetingId || !participantId)
+            return sendError(res, req.__("accept_join_request_required_fields"));
 
         const io = req.app.get("io");
 
         const meeting = await globalService.findById({ model: Meeting, id: meetingId });
-        if (!meeting) {
-            return sendError(res, req.__("meeting_not_found"));
-        }
+        if (!meeting) return sendError(res, req.__("meeting_not_found"));
 
         const participant = await globalService.findOne({
             model: MeetingParticipant,
             filter: { _id: participantId, meetingId, joinStatus: "pending" },
         });
 
-        if (!participant) {
-            return sendError(res, req.__("join_request_not_found"));
-        }
+        if (!participant) return sendError(res, req.__("join_request_not_found"));
 
         await globalService.updateById({
             model: MeetingParticipant,
@@ -337,6 +288,7 @@ exports.rejectJoinRequest = async (req, res) => {
             joinStatus: "rejected",
             hostParticipantId: meeting.hostParticipantId,
         });
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -346,28 +298,22 @@ exports.rejectJoinRequest = async (req, res) => {
 exports.getParticipants = async (req, res) => {
     try {
         const { meetingId } = req.params;
+        if (!meetingId) return sendError(res, req.__("meeting_id_required"));
 
         const meeting = await globalService.findById({
             model: Meeting,
             id: meetingId,
         });
 
-        if (!meeting) {
-            return sendError(res, req.__("meeting_not_found"));
-        }
+        if (!meeting) return sendError(res, req.__("meeting_not_found"));
 
         const participants = await globalService.findMany({
             model: MeetingParticipant,
             filter: { meetingId, joinStatus: "accepted", isActive: true },
         });
 
-        return sendSuccess(
-            res,
-            200,
-            req.__("participants_fetched_successfully"),
-            participants.map(meetingService.formatParticipant)
-        );
-        
+        return sendSuccess(res, 200, req.__("participants_fetched_successfully"), participants.map(meetingService.formatParticipant));
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
@@ -379,27 +325,19 @@ exports.endMeeting = async (req, res) => {
         const { meetingId } = req.params;
         const { participantId } = req.body;
 
-        if (!participantId) {
-            return sendError(res, req.__("required_fields"));
-        }
+        if (!meetingId || !participantId)
+            return sendError(res, req.__("accept_join_request_required_fields"));
 
         const meeting = await globalService.findById({
             model: Meeting,
             id: meetingId,
         });
 
-        if (!meeting) {
-            return sendError(res, req.__("meeting_not_found"));
-        }
+        if (!meeting) return sendError(res, req.__("meeting_not_found"));
 
         const isHost = await meetingService.isMeetingHost(meetingId, participantId);
-        if (!isHost) {
-            return sendError(res, req.__("unauthorized"));
-        }
-
-        if (meeting.status === "ended") {
-            return sendError(res, req.__("meeting_already_ended"));
-        }
+        if (!isHost) return sendError(res, req.__("unauthorized"));
+        if (meeting.status === "ended") return sendError(res, req.__("meeting_already_ended"));
 
         const updatedMeeting = await globalService.updateById({
             model: Meeting,
@@ -414,7 +352,11 @@ exports.endMeeting = async (req, res) => {
             update: { isActive: false, socketId: null, leftAt: new Date() },
         });
 
-        return sendSuccess(res, 200, req.__("meeting_ended_successfully"), meetingService.formatMeetingResponse(updatedMeeting));
+        return sendSuccess(res, 200,
+            req.__("meeting_ended_successfully"),
+            meetingService.formatMeetingResponse(updatedMeeting)
+        );
+
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);
