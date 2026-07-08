@@ -8,7 +8,7 @@ const connectDB = require("./config/database");
 const { initSocket, initSocketHandlers } = require("./config/socket");
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT;
 
 // Mongodb
 connectDB()
@@ -51,5 +51,5 @@ app.set("io", io);
 initSocketHandlers(io);
 
 server.listen(PORT, () => {
-    console.log("Server running at http://localhost:5000");
+    console.log(`Server running at http://localhost:${PORT}`);
 });

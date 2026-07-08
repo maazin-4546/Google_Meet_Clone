@@ -14,7 +14,7 @@
     "profile_fetched_successfully": "Profile fetched successfully.",
     "profile_updated_successfully": "Profile updated successfully.",
     "user_not_found": "User not found.",
-    "unauthorized": "Unauthorized access.",
+    "unauthorized": "You are unauthorized to access this resource.",
     "something_went_wrong": "Something went wrong.",
     "meeting_created_successfully": "Meeting created successfully.",
     "meeting_joined_successfully": "Meeting joined successfully.",
