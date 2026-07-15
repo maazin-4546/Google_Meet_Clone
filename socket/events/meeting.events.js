@@ -1,6 +1,7 @@
 const globalService = require("../../services/global");
 const Meeting = require("../../models/meeting");
 const MeetingParticipant = require("../../models/meetingParticipant");
+const elevenLabsStt = require("../../services/elevenLabsStt");
 
 const getRoomId = (meetingId) => meetingId.toString();
 
@@ -97,6 +98,16 @@ module.exports = (io, socket) => {
         try {
             const roomId = getRoomId(meetingId || socket.data.meetingId);
             if (!roomId) return;
+
+            if (elevenLabsStt.hasSession(socket.id)) {
+                elevenLabsStt.closeSession(socket.id);
+                socket.to(roomId).emit("subtitle-stopped", {
+                    participantId: socket.participantId,
+                    displayName: socket.displayName,
+                    socketId: socket.id,
+                    meetingId: roomId,
+                });
+            }
 
             await globalService.updateOne({
                 model: MeetingParticipant,

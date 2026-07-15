@@ -1,6 +1,7 @@
 const Meeting = require("../models/meeting");
 const globalService = require("../services/global");
 const meetingService = require("../services/meeting");
+const elevenLabsStt = require("../services/elevenLabsStt");
 const MeetingParticipant = require("../models/meetingParticipant");
 const { sendSuccess, sendError } = require("../utils/responseWrapper");
 const { formatJoinRequest, emitJoinRequest, emitJoinResponse } = require("../utils/meetingSocket");
@@ -314,6 +315,15 @@ exports.getParticipants = async (req, res) => {
 
         return sendSuccess(res, 200, req.__("participants_fetched_successfully"), participants.map(meetingService.formatParticipant));
 
+    } catch (error) {
+        console.log(error);
+        return sendError(res, req.__("something_went_wrong"), error.message);
+    }
+};
+
+exports.getSubtitleConfig = async (req, res) => {
+    try {
+        return sendSuccess(res, 200, req.__("subtitle_config_fetched_successfully"), elevenLabsStt.getSubtitleConfig);
     } catch (error) {
         console.log(error);
         return sendError(res, req.__("something_went_wrong"), error.message);

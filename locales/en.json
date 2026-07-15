@@ -43,5 +43,6 @@
     "login_required_fields": "Email and password are required.",
     "register_required_fields": "Full name, email and password are required.",
     "verify_otp_required_fields": "User id and OTP are required.",
-    "meeting_id_required": "Meeting id is required."
+    "meeting_id_required": "Meeting id is required.",
+    "subtitle_config_fetched_successfully": "Subtitle config fetched successfully."
 }

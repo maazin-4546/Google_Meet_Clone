@@ -12,5 +12,6 @@ router.post("/accept", controller.acceptJoinRequest);
 router.post("/reject", controller.rejectJoinRequest);
 router.post("/end/:meetingId", controller.endMeeting);
 router.get("/participants/:meetingId", controller.getParticipants);
+router.get("/subtitles/config", controller.getSubtitleConfig);
 
 module.exports = router;
