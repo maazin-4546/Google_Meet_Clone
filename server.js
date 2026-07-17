@@ -26,6 +26,7 @@ app.use((req, res, next) => {
     next();
 });
 
+app.use("/api/user", require("./routes/user"));
 app.use("/api/meeting", require("./routes/meeting"));
 
 app.get("/join/:meetingCode", (req, res) => {
@@ -34,7 +35,7 @@ app.get("/join/:meetingCode", (req, res) => {
 
 // 404 Handler
 app.use((req, res) => {
-    res.status(404).json({ success: false, message: req.__("route_not_found"), });
+    res.status(404).json({ success: false, message: req.__("route_not_found") });
 });
 
 // Global Error Handler

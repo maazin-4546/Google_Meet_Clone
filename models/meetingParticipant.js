@@ -8,6 +8,13 @@ const meetingParticipantSchema = new mongoose.Schema({
         index: true,
     },
 
+    userId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+        index: true,
+    },
+
     displayName: {
         type: String,
         required: true,
@@ -47,5 +54,13 @@ const meetingParticipantSchema = new mongoose.Schema({
     },
 
 }, { timestamps: true });
+
+meetingParticipantSchema.index(
+    { meetingId: 1, userId: 1 },
+    {
+        unique: true,
+        partialFilterExpression: { userId: { $type: "objectId" } },
+    }
+);
 
 module.exports = mongoose.model("meeting_participant", meetingParticipantSchema);

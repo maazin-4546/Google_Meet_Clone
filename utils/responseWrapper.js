@@ -6,8 +6,8 @@ exports.sendSuccess = (res, statusCode, message, data = undefined) => {
     });
 };
 
-exports.sendError = (res, message, error = null) => {
-    return res.status(400).send({
+exports.sendError = (res, message, error = null, statusCode = 400) => {
+    return res.status(statusCode).send({
         success: false,
         message,
         ...(error && { error: error?.message || error }),

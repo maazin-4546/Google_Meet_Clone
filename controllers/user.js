@@ -55,6 +55,60 @@ exports.register = async (req, res) => {
     }
 };
 
+exports.googleLogin = async (req, res) => {
+    try {
+        const { fullName, email } = req.body;
+
+        if (!fullName || !email) {
+            return sendError(res, "Full name and email are required");
+        }
+
+        let user = await globalService.findOne({
+            model: User,
+            filter: { email },
+        });
+
+        // Existing user -> Login
+        if (user) {
+            const token = generateToken({
+                id: user._id,
+                email: user.email,
+            });
+
+            return sendSuccess(res, 200, "Login successful", {
+                token,
+                user,
+            });
+        }
+
+        // New user -> Register
+        user = await globalService.create({
+            model: User,
+            data: {
+                fullName,
+                email,
+                password: "",
+                provider: "google",
+                isVerified: true,
+            },
+        });
+
+        const token = generateToken({
+            id: user._id,
+            email: user.email,
+        });
+
+        return sendSuccess(res, 201, "Account created successfully", {
+            token,
+            user,
+        });
+
+    } catch (error) {
+        console.log(error);
+        return sendError(res, "Something went wrong", error.message);
+    }
+};
+
 exports.verifyOtp = async (req, res) => {
     try {
         const { id, otp } = req.body;

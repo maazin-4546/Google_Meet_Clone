@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Meeting = require("../models/meeting");
 const globalService = require("../services/global");
 const meetingService = require("../services/meeting");
@@ -7,18 +8,40 @@ const { sendSuccess, sendError } = require("../utils/responseWrapper");
 const { formatJoinRequest, emitJoinRequest, emitJoinResponse } = require("../utils/meetingSocket");
 const { generateMeetingCode, buildMeetingLink, buildGoogleCalendarLink } = require("../utils/meeting");
 
+const getDisplayName = (req, suppliedName) => {
+    if (req.user) return req.user.fullName.trim();
+    return typeof suppliedName === "string" ? suppliedName.trim() : "";
+};
+
+const isValidName = (name) => name.length > 0 && name.length <= 60;
+const isValidId = (id) => mongoose.isObjectIdOrHexString(id);
+const isValidOptionalText = (value, maxLength) =>
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && value.trim().length <= maxLength);
+
+const isMeetingHost = (req, meetingId, guestParticipantId) =>
+    meetingService.isMeetingHost(meetingId, {
+        userId: req.userId,
+        participantId: guestParticipantId,
+    });
+
 exports.startInstantMeeting = async (req, res) => {
     try {
         const { title, hostName } = req.body;
-        if (!hostName) return sendError(res, req.__("host_name_required"));
+        const displayName = getDisplayName(req, hostName);
+        if (!isValidName(displayName) || !isValidOptionalText(title, 120))
+            return sendError(res, req.__("required_fields"));
 
         const meeting = await meetingService.createMeetingRecord({
             title,
             type: "instant",
             status: "active",
+            createdByUserId: req.userId,
         });
 
-        const participant = await meetingService.createHostParticipant(meeting._id, hostName.trim());
+        const participant = await meetingService.createHostParticipant(meeting._id, displayName, req.userId);
+        meeting.hostParticipantId = participant._id;
 
         return sendSuccess(res, 201, req.__("instant_meeting_created_successfully"), {
             ...meetingService.formatMeetingResponse(meeting),
@@ -36,15 +59,19 @@ exports.startInstantMeeting = async (req, res) => {
 exports.createMeetingForLater = async (req, res) => {
     try {
         const { title, hostName } = req.body;
-        if (!hostName) return sendError(res, req.__("host_name_required"));
+        const displayName = getDisplayName(req, hostName);
+        if (!isValidName(displayName) || !isValidOptionalText(title, 120))
+            return sendError(res, req.__("required_fields"));
 
         const meeting = await meetingService.createMeetingRecord({
             title,
             type: "later",
             status: "scheduled",
+            createdByUserId: req.userId,
         });
 
-        const participant = await meetingService.createHostParticipant(meeting._id, hostName.trim());
+        const participant = await meetingService.createHostParticipant(meeting._id, displayName, req.userId);
+        meeting.hostParticipantId = participant._id;
 
         return sendSuccess(res, 201, req.__("meeting_for_later_created_successfully"), {
             ...meetingService.formatMeetingResponse(meeting),
@@ -62,8 +89,16 @@ exports.createMeetingForLater = async (req, res) => {
 exports.scheduleMeeting = async (req, res) => {
     try {
         const { title, description, scheduledAt, endAt, hostName } = req.body;
+        const displayName = getDisplayName(req, hostName);
 
-        if (!title || !scheduledAt || !hostName?.trim())
+        if (
+            typeof title !== "string" ||
+            !title.trim() ||
+            title.trim().length > 120 ||
+            !isValidOptionalText(description, 1000) ||
+            !scheduledAt ||
+            !isValidName(displayName)
+        )
             return sendError(res, req.__("schedule_meeting_required_fields"));
 
         const startDate = new Date(scheduledAt);
@@ -96,9 +131,11 @@ exports.scheduleMeeting = async (req, res) => {
             scheduledAt: startDate,
             endAt: endDate,
             googleCalendarLink,
+            createdByUserId: req.userId,
+            meetingCode,
         });
 
-        const participant = await meetingService.createHostParticipant(meeting._id, hostName.trim());
+        const participant = await meetingService.createHostParticipant(meeting._id, displayName, req.userId);
         meeting.hostParticipantId = participant._id;
 
         return sendSuccess(res, 201, req.__("meeting_scheduled_successfully"), {
@@ -119,11 +156,10 @@ exports.joinMeeting = async (req, res) => {
         const { meetingCode } = req.params;
         const { displayName, participantId } = req.body;
         const io = req.app.get("io");
+        const name = getDisplayName(req, displayName);
 
-        if (!meetingCode || !displayName?.trim())
+        if (typeof meetingCode !== "string" || !meetingCode.trim() || !isValidName(name))
             return sendError(res, req.__("join_meeting_required_fields"));
-
-        const name = displayName.trim();
 
         const meeting = await meetingService.getMeetingByCode(meetingCode);
         if (!meeting) return sendError(res, req.__("meeting_not_found"));
@@ -132,7 +168,12 @@ exports.joinMeeting = async (req, res) => {
 
         let participant = null;
 
-        if (participantId) {
+        if (req.userId) {
+            participant = await globalService.findOne({
+                model: MeetingParticipant,
+                filter: { meetingId: meeting._id, userId: req.userId },
+            });
+        } else if (participantId && isValidId(participantId)) {
             participant = await globalService.findOne({
                 model: MeetingParticipant,
                 filter: { _id: participantId, meetingId: meeting._id },
@@ -170,6 +211,7 @@ exports.joinMeeting = async (req, res) => {
             model: MeetingParticipant,
             data: {
                 meetingId: meeting._id,
+                userId: req.userId || null,
                 displayName: name,
                 joinStatus: "pending",
                 isActive: false,
@@ -188,9 +230,15 @@ exports.joinMeeting = async (req, res) => {
 exports.getJoinRequests = async (req, res) => {
     try {
         const { meetingId } = req.params;
+        const { hostParticipantId } = req.query;
+
+        if (!isValidId(meetingId))
+            return sendError(res, req.__("meeting_id_required"));
 
         const meeting = await globalService.findById({ model: Meeting, id: meetingId });
         if (!meeting) return sendError(res, req.__("meeting_not_found"));
+        if (!await isMeetingHost(req, meetingId, hostParticipantId))
+            return sendError(res, req.__("unauthorized"), null, 403);
 
         const requests = await globalService.findMany({
             model: MeetingParticipant,
@@ -211,15 +259,17 @@ exports.getJoinRequests = async (req, res) => {
 
 exports.acceptJoinRequest = async (req, res) => {
     try {
-        const { meetingId, participantId } = req.body;
+        const { meetingId, participantId, hostParticipantId } = req.body;
 
-        if (!meetingId || !participantId)
+        if (!isValidId(meetingId) || !isValidId(participantId))
             return sendError(res, req.__("accept_join_request_required_fields"));
 
         const io = req.app.get("io");
 
         const meeting = await globalService.findById({ model: Meeting, id: meetingId });
         if (!meeting) return sendError(res, req.__("meeting_not_found"));
+        if (!await isMeetingHost(req, meetingId, hostParticipantId))
+            return sendError(res, req.__("unauthorized"), null, 403);
 
         const participant = await globalService.findOne({
             model: MeetingParticipant,
@@ -255,15 +305,17 @@ exports.acceptJoinRequest = async (req, res) => {
 
 exports.rejectJoinRequest = async (req, res) => {
     try {
-        const { meetingId, participantId } = req.body;
+        const { meetingId, participantId, hostParticipantId } = req.body;
 
-        if (!meetingId || !participantId)
+        if (!isValidId(meetingId) || !isValidId(participantId))
             return sendError(res, req.__("accept_join_request_required_fields"));
 
         const io = req.app.get("io");
 
         const meeting = await globalService.findById({ model: Meeting, id: meetingId });
         if (!meeting) return sendError(res, req.__("meeting_not_found"));
+        if (!await isMeetingHost(req, meetingId, hostParticipantId))
+            return sendError(res, req.__("unauthorized"), null, 403);
 
         const participant = await globalService.findOne({
             model: MeetingParticipant,
@@ -299,7 +351,7 @@ exports.rejectJoinRequest = async (req, res) => {
 exports.getParticipants = async (req, res) => {
     try {
         const { meetingId } = req.params;
-        if (!meetingId) return sendError(res, req.__("meeting_id_required"));
+        if (!isValidId(meetingId)) return sendError(res, req.__("meeting_id_required"));
 
         const meeting = await globalService.findById({
             model: Meeting,
@@ -335,7 +387,7 @@ exports.endMeeting = async (req, res) => {
         const { meetingId } = req.params;
         const { participantId } = req.body;
 
-        if (!meetingId || !participantId)
+        if (!isValidId(meetingId) || (!req.userId && !isValidId(participantId)))
             return sendError(res, req.__("accept_join_request_required_fields"));
 
         const meeting = await globalService.findById({
@@ -345,8 +397,8 @@ exports.endMeeting = async (req, res) => {
 
         if (!meeting) return sendError(res, req.__("meeting_not_found"));
 
-        const isHost = await meetingService.isMeetingHost(meetingId, participantId);
-        if (!isHost) return sendError(res, req.__("unauthorized"));
+        const host = await isMeetingHost(req, meetingId, participantId);
+        if (!host) return sendError(res, req.__("unauthorized"), null, 403);
         if (meeting.status === "ended") return sendError(res, req.__("meeting_already_ended"));
 
         const updatedMeeting = await globalService.updateById({

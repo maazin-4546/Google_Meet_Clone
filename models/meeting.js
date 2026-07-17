@@ -4,6 +4,7 @@ const meetingSchema = new mongoose.Schema({
     title: {
         type: String,
         trim: true,
+        maxlength: 120,
         default: "",
     },
 
@@ -28,6 +29,13 @@ const meetingSchema = new mongoose.Schema({
         index: true,
     },
 
+    createdByUserId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        default: null,
+        index: true,
+    },
+
     type: {
         type: String,
         enum: ["instant", "later", "scheduled"],
@@ -43,6 +51,7 @@ const meetingSchema = new mongoose.Schema({
     description: {
         type: String,
         trim: true,
+        maxlength: 1000,
         default: "",
     },
 
