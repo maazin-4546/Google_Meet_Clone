@@ -3,6 +3,7 @@ const express = require("express");
 const http = require("http");
 const path = require("path");
 const morgan = require("morgan");
+const cors = require("cors");
 const i18n = require("./config/multilingual");
 const connectDB = require("./config/database");
 const { initSocket, initSocketHandlers } = require("./config/socket");
@@ -12,6 +13,20 @@ const PORT = process.env.PORT;
 
 // Mongodb
 connectDB()
+
+// CORS
+app.use(
+    cors({
+        origin: [
+            "https://noorimeet.techtrial.work",
+            "https://localhost:5173/",
+            "https://192.168.1.13:5173/"
+        ],
+        credentials: true,
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: ["Content-Type", "Authorization"],
+    })
+);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
