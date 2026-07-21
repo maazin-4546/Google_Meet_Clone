@@ -17,12 +17,7 @@ connectDB()
 // CORS
 app.use(
     cors({
-        origin: [
-            "https://noorimeet.techtrial.work",
-            "https://localhost:5173/",
-            "https://192.168.1.13:5173/"
-        ],
-        credentials: true,
+        origin: "*",
         methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allowedHeaders: ["Content-Type", "Authorization"],
     })
